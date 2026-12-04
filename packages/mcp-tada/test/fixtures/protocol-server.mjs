@@ -5,7 +5,14 @@ serveStdio(
   () => {
     const server = new Server(
       { name: "protocol-test", version: "1.0.0" },
-      { capabilities: { tools: {}, prompts: {}, resources: {} } },
+      {
+        capabilities: {
+          tools: {},
+          prompts: {},
+          resources: {},
+          extensions: { "io.modelcontextprotocol/ui": {} },
+        },
+      },
     );
     server.setRequestHandler("tools/list", async ({ params }) => ({
       tools: [{ name: params?.cursor ? "second" : "first", inputSchema: { type: "object" } }],

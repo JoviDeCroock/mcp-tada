@@ -6,7 +6,7 @@ import type { IntrospectMeta } from "./introspect.js";
 
 export type SnapshotMeta = Pick<
   IntrospectMeta,
-  "protocolVersion" | "ttlMs" | "cacheScope" | "cacheHints"
+  "protocolVersion" | "ttlMs" | "cacheScope" | "cacheHints" | "extensions"
 >;
 
 /** Read protocol/cache metadata independently of the stable introspection data contract.
@@ -26,6 +26,7 @@ export function parseDtsSnapshotMeta(text: string): SnapshotMeta {
   const ttl = field("ttlMs");
   const scope = field("cacheScope");
   const hints = field("cacheHints");
+  const extensions = field("capabilities.extensions");
   if (protocol !== undefined) meta.protocolVersion = protocol;
   if (ttl !== undefined && Number.isFinite(Number(ttl))) meta.ttlMs = Number(ttl);
   if (scope !== undefined) meta.cacheScope = scope;
@@ -48,6 +49,12 @@ export function parseDtsSnapshotMeta(text: string): SnapshotMeta {
         throw new Error("Invalid snapshot cacheHints");
     }
     meta.cacheHints = parsed as NonNullable<SnapshotMeta["cacheHints"]>;
+  }
+  if (extensions !== undefined) {
+    const parsed: unknown = JSON.parse(extensions);
+    if (!Array.isArray(parsed) || parsed.some((id) => typeof id !== "string"))
+      throw new Error("Invalid snapshot capabilities.extensions");
+    meta.extensions = parsed as string[];
   }
   return meta;
 }

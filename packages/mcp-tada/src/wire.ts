@@ -265,6 +265,8 @@ export interface ClientLike {
         resources?:
           | { listChanged?: boolean | undefined; subscribe?: boolean | undefined }
           | undefined;
+        /** Extension ids the server supports (2026-07-28), e.g. `io.modelcontextprotocol/ui`. */
+        extensions?: Record<string, unknown> | undefined;
       }
     | undefined;
 }

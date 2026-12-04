@@ -7,7 +7,11 @@ import type {
   Server,
   Tool,
 } from "@modelcontextprotocol/server";
-import { isInputRequiredResult } from "@modelcontextprotocol/server";
+import {
+  isInputRequiredResult,
+  ProtocolError,
+  ProtocolErrorCode,
+} from "@modelcontextprotocol/server";
 import { isWrappedToolReturn, type AnyToolDefinition } from "./define.js";
 import { validate, type ValidationError } from "./validate.js";
 
@@ -44,7 +48,12 @@ export type RegisterToolsOptions = {
  * mismatch returns a tool result with `isError: true` listing the errors, rather than invoking
  * the handler with bad data or throwing a protocol-level error. A handler that throws is caught
  * the same way: the result carries `isError: true` and the error's message, not a JSON-RPC
- * error. Only an unknown tool name remains a protocol-level error, per the MCP spec.
+ * error. Only an unknown tool name remains a protocol-level error (Invalid Params, -32602), per
+ * the MCP spec.
+ *
+ * `tools/list` cache hints on 2026-07-28 connections come from the server's own `cacheHints`
+ * option (`new McpServer(info, { cacheHints: { "tools/list": { ttlMs, cacheScope } } })`); without
+ * it the SDK sends `ttlMs: 0` and `cacheScope: "private"`.
  */
 export function registerTools<Tools extends Record<string, AnyToolDefinition>>(
   server: Server | McpServer,
@@ -79,7 +88,12 @@ export function registerTools<Tools extends Record<string, AnyToolDefinition>>(
     async (request, ctx): Promise<CallToolResult | InputRequiredResult> => {
       const tool = byName.get(request.params.name);
       if (!tool) {
-        throw new Error(`Unknown tool: ${request.params.name}`);
+        // The spec reports an unknown tool name as Invalid Params (-32602); a plain `Error`
+        // would reach the client as Internal Error (-32603).
+        throw new ProtocolError(
+          ProtocolErrorCode.InvalidParams,
+          `Unknown tool: ${request.params.name}`,
+        );
       }
       const args = request.params.arguments ?? {};
 
@@ -159,5 +173,7 @@ function toWireTool(def: AnyToolDefinition): Tool {
     inputSchema: def.inputSchema,
     ...(def.outputSchema !== undefined ? { outputSchema: def.outputSchema } : {}),
     ...(def.annotations !== undefined ? { annotations: def.annotations } : {}),
+    ...(def.icons !== undefined ? { icons: def.icons } : {}),
+    ...(def._meta !== undefined ? { _meta: def._meta } : {}),
   } as Tool;
 }

@@ -28,15 +28,17 @@ reports are one of the decisions below working as intended.
 - `type` as an array (`["string", "null"]`) is the union of each member.
 - `properties` with no `type` is still an object (common in the wild).
 - `enum`, `const`, `nullable`, `anyOf`, `oneOf`, `allOf`, `items`, `prefixItems` (tuple),
-  `required`, `$ref` to `#/$defs/...` or `#/definitions/...` on the same schema.
+  `required`, and local `$ref`s on the same schema: `#` (the root), any JSON Pointer such as
+  `#/$defs/Point` or `#/$defs/Shape/properties/x`, and a plain-name `#anchor` declared with
+  `$anchor` on the root or a `$defs` / `definitions` entry.
 - `patternProperties` is one string index signature whose value is the union of every pattern's
   schema (TypeScript cannot key on a regex), next to the declared `properties`.
 - `if` / `then` / `else` is the union of the base schema with `then` applied and with `else`
   applied: a branch's `properties` intersect in, and its `required` makes those base properties
   required. `if` itself is not evaluated; the union covers both outcomes. A missing branch is
   the base unchanged.
-- `$ref` resolution stops after 8 levels and yields `unknown`. External `$ref` URIs are
-  `unknown`; `introspect` warns about them.
+- `$ref` resolution stops after 8 levels and yields `unknown`. External `$ref` URIs and
+  `$dynamicRef` are `unknown`; `introspect` warns about external URIs.
 - Descriptions inside the schema are not visible on hover; only the tool's own
   description and `@param` tags in the snapshot's JSDoc are, and only through `mcp.tools.<name>`.
 

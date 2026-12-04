@@ -21,6 +21,7 @@ const target: ServerTarget = { command: "node", args: [EVERYTHING_SERVER] };
 it("round-trips per-surface and per-page cache hints without changing snapshot data", () => {
   const meta = {
     protocolVersion: "2026-07-28",
+    extensions: ["io.modelcontextprotocol/skills", "io.modelcontextprotocol/ui"],
     ttlMs: 5,
     cacheScope: "private",
     cacheHints: {
@@ -38,6 +39,9 @@ it("round-trips per-surface and per-page cache hints without changing snapshot d
   expect(() => parseDtsSnapshotMeta(text.replace('"ttlMs":5', '"ttlMs":"bad"'))).toThrow(
     /cacheHints/,
   );
+  expect(() =>
+    parseDtsSnapshotMeta(text.replace('["io.modelcontextprotocol/skills",', "[1,")),
+  ).toThrow(/extensions/);
 });
 
 function tmpFile(name: string): string {
@@ -92,7 +96,9 @@ describe("introspect", () => {
       ],
     });
     expect(parsed.prompts?.["simple-prompt"]).toEqual({ arguments: [] });
-    expect(result.text).toMatch(/@param city Name of the city\s*\n\s*\*\/\s*\n\s*"args-prompt"/);
+    expect(result.text).toMatch(
+      /@param city Name of the city\s*\n(\s*\* @param .*\n)*\s*\*\/\s*\n\s*"args-prompt"/,
+    );
     const promptNames = Object.keys(parsed.prompts ?? {});
     expect(promptNames).toEqual([...promptNames].sort());
 
@@ -478,7 +484,8 @@ describe("--timeout", () => {
 });
 
 // The same CLI paths through the v1 SDK, which `loadSdk` picks when `MCP_TADA_SDK=v1` (or when
-// only v1 is installed). server-everything itself is a v1 server, so both SDKs talk 2025-11-25.
+// only v1 is installed). server-everything serves both eras and lists era-specific tools, so the v2
+// snapshot is pinned to the legacy 2025-11-25 protocol that v1 speaks.
 describe("introspect and check through the v1 SDK", () => {
   let viaV1: string;
   let viaV2File: string;
@@ -486,7 +493,7 @@ describe("introspect and check through the v1 SDK", () => {
   beforeAll(async () => {
     viaV2File = tmpFile("introspection.d.ts");
     vi.stubEnv(SDK_ENV, "v2");
-    await introspect({ target, out: viaV2File });
+    await introspect({ target: { ...target, protocol: "legacy" }, out: viaV2File });
     vi.stubEnv(SDK_ENV, "v1");
     viaV1 = (await introspect({ target, write: false })).text;
   }, 60_000);

@@ -153,11 +153,13 @@ The header comment records the server's name and version (`client.getServerVersi
 negotiated protocol version (on every transport through SDK v2; through v1 only the streamable
 HTTP transport exposes it, so the line is omitted for stdio and SSE servers), the
 `tools.listChanged` capability, `prompts.listChanged` when the server offers prompts, `resources.listChanged` when it offers
-resources, and observed cache hints from tools, prompts, resources and resource-template lists.
+resources, the sorted ids of `capabilities.extensions` when the server declares any (for example
+`io.modelcontextprotocol/ui` for MCP Apps, or `io.modelcontextprotocol/tasks`), and observed
+cache hints from tools, prompts, resources and resource-template lists.
 `cacheHints` groups hints by surface and observed page; SDK v2 may aggregate pages before
 returning them. The older `ttlMs` and `cacheScope` header fields summarize tools only, using
 the minimum observed TTL and private scope if any page is private. Missing hints are omitted.
-`parseDtsSnapshotMeta(text)` reads protocol and cache metadata separately;
+`parseDtsSnapshotMeta(text)` reads protocol, extension and cache metadata separately;
 `parseDtsSnapshot(text)` continues to return only the introspection maps. JSON snapshots keep
 the same data-only format. TTL is not a guarantee that a committed type snapshot remains valid,
 and its age alone does not fail `check`. No capture timestamp is added to deterministic files.

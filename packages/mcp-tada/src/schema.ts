@@ -23,8 +23,12 @@
 //   wild: 7 of 23 surveyed servers omit `type` around `properties`).
 // - `type` as an array (e.g. `["object", "null"]`) maps to the union of each named type mapped
 //   individually (so `["object", "null"]` is `ObjectType | null`, not just a nullable wrapper).
-// - `$ref` is resolved against the root schema passed as the second type parameter. Recursion
-//   is capped at 8 levels; beyond that we bail to `unknown` rather than blow up the compiler.
+// - `$ref` is resolved against the root schema passed as the second type parameter: `#` (the
+//   root itself), any local JSON Pointer (`#/$defs/A`, `#/definitions/A`, `#/properties/a/items`,
+//   with `~0` / `~1` unescaped), and a plain-name `#anchor` declared by the root or one of its
+//   `$defs` / `definitions` entries. External and `$dynamicRef` references map to `unknown`.
+//   Recursion is capped at 8 levels; beyond that we bail to `unknown` rather than blow up the
+//   compiler.
 // - `patternProperties` cannot be expressed key-by-key (TS has no regex keys), so every pattern's
 //   value schema is unioned into one string index signature next to the declared `properties`.
 // - `if` / `then` / `else` cannot be evaluated at the type level, so the result is the union of
@@ -50,16 +54,45 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 type Keys<T> = T extends readonly (infer K)[] ? K & string : never;
 
-// Resolve a "#/$defs/Foo" or "#/definitions/Foo" ref against the root schema.
-type ResolveRef<Ref, Root> = Ref extends `#/$defs/${infer Name}`
-  ? Name extends keyof (Root extends { $defs: infer D } ? D : never)
-    ? (Root extends { $defs: infer D } ? D : never)[Name]
+// JSON Pointer (RFC 6901) handling for local refs: split on "/", then unescape "~1" before "~0".
+type ReplaceAll<
+  S extends string,
+  F extends string,
+  T extends string,
+> = S extends `${infer A}${F}${infer B}` ? `${A}${T}${ReplaceAll<B, F, T>}` : S;
+type PointerSegments<P extends string> = P extends `${infer Head}/${infer Rest}`
+  ? [ReplaceAll<ReplaceAll<Head, "~1", "/">, "~0", "~">, ...PointerSegments<Rest>]
+  : [ReplaceAll<ReplaceAll<P, "~1", "/">, "~0", "~">];
+
+// Walk the segments down from the root; a missing key resolves to `unknown`. Tuple indices
+// ("0", "1", ...) are keys of the tuple type, so `#/anyOf/0` walks like any other segment.
+type WalkPointer<Node, Path> = Path extends [infer K, ...infer Rest]
+  ? K extends keyof Node
+    ? WalkPointer<Node[K], Rest>
     : unknown
-  : Ref extends `#/definitions/${infer Name}`
-    ? Name extends keyof (Root extends { definitions: infer D } ? D : never)
-      ? (Root extends { definitions: infer D } ? D : never)[Name]
-      : unknown
-    : unknown;
+  : Node;
+
+// A plain-name `$anchor` on the root or on one of its `$defs` / `definitions` entries.
+type AnchorIn<D, A> = D extends object
+  ? { [K in keyof D]: D[K] extends { $anchor: A } ? D[K] : never }[keyof D]
+  : never;
+type FindAnchor<Root, A> =
+  | (Root extends { $anchor: A } ? Root : never)
+  | AnchorIn<Root extends { $defs: infer D } ? D : never, A>
+  | AnchorIn<Root extends { definitions: infer D } ? D : never, A> extends infer Found
+  ? [Found] extends [never]
+    ? unknown
+    : Found
+  : unknown;
+
+// Resolve a local ref against the root schema: "#", "#/json/pointer", or "#anchor".
+type ResolveRef<Ref, Root> = Ref extends "#"
+  ? Root
+  : Ref extends `#/${infer Pointer}`
+    ? WalkPointer<Root, PointerSegments<Pointer>>
+    : Ref extends `#${infer Anchor}`
+      ? FindAnchor<Root, Anchor>
+      : unknown;
 
 // Split declared properties into required (non-optional) and optional buckets.
 type ObjOf<P, R, Root, Depth extends number, M extends Mode> = {

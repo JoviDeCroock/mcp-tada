@@ -32,8 +32,10 @@ Add a fixture per surveyed server shape and snapshot-test the emitted types. Par
 `type` omitted around `properties` is now mapped as an object (`src/schema.ts`, covered by
 `test/schema.test-d.ts`), `type: [..., "null"]` unions each named type instead of only
 handling primitives, `patternProperties` maps to one index signature over the union of its value
-schemas, and `if` / `then` / `else` maps to the union of the base with each branch applied. Still
-open: `$ref` cycles deeper than eight hops, and `dependentRequired` / `dependentSchemas`.
+schemas, `if` / `then` / `else` maps to the union of the base with each branch applied, and
+`$ref` resolves `#`, any local JSON Pointer and plain-name `$anchor`s (SEP-2106 allows the full
+2020-12 reference vocabulary). Still open: `$ref` cycles deeper than eight hops, `$dynamicRef`,
+and `dependentRequired` / `dependentSchemas`.
 
 ## Beyond tools
 
@@ -108,6 +110,18 @@ Shipped: `combineMcpTada` merges several typed clients into one, namespacing too
 
 - `mcp-tada-server` handler return types still use input-mode `FromSchema` for `outputSchema`; switch to `FromOutputSchema` from `mcp-tada` so handler return types match what clients see.
 - Server validation now uses Ajv for default 2020-12 and explicit draft-07, with local reference resolution, schema/value limits and no network fetching. Keep validator dependencies out of the zero-runtime client; any opt-in client validation belongs in a separate entry point.
+
+## Follow-ups from the 2026-12-04 spec review
+
+- Snapshot headers record `capabilities.extensions` ids. Recording per-tool extension metadata
+  (an MCP Apps `_meta.ui.resourceUri`) in the snapshot data would change the introspection
+  contract; revisit when a typed client feature needs it.
+- `mcp-tada-server` emits definition `icons` and `_meta` verbatim, so MCP Apps tools can link
+  their `ui://` resource; serving that resource is still up to the server's own resource handlers.
+- SDK 2.5.0 (unreleased) adds `@opentelemetry/api` as a required peer of the client and server
+  packages; check that `mcp-tada-server` installs cleanly once it ships.
+- e2e pins `server-filesystem` / `server-memory` at 2026.8.31 next to committed snapshots; those
+  packages now publish on a 2.x line. Bump them together with an `introspect` regeneration.
 
 ## Release setup (one-time, manual)
 

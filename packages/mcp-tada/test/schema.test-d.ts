@@ -168,6 +168,72 @@ describe("FromSchema", () => {
     expectTypeOf<R["value"]>().toEqualTypeOf<number>();
   });
 
+  test('$ref "#" recurses into the root schema', () => {
+    type Root = {
+      type: "object";
+      properties: { name: { type: "string" }; child: { $ref: "#" } };
+      required: ["name"];
+    };
+    type R = FromSchema<Root>;
+    expectTypeOf<R["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<NonNullable<R["child"]>["name"]>().toEqualTypeOf<string>();
+  });
+
+  test("$ref resolves a deeper JSON Pointer, with ~0 / ~1 unescaped and tuple indices", () => {
+    type Root = {
+      type: "object";
+      properties: {
+        a: { $ref: "#/$defs/Shapes/properties/point" };
+        b: { $ref: "#/$defs/a~1b~0c" };
+        c: { $ref: "#/$defs/Pair/prefixItems/1" };
+        d: { $ref: "#/$defs/Missing/properties/x" };
+      };
+      required: ["a", "b", "c", "d"];
+      $defs: {
+        Shapes: { type: "object"; properties: { point: { type: "number" } } };
+        "a/b~c": { type: "boolean" };
+        Pair: { type: "array"; prefixItems: [{ type: "string" }, { type: "integer" }] };
+      };
+    };
+    expectTypeOf<FromSchema<Root>>().toEqualTypeOf<{
+      a: number;
+      b: boolean;
+      c: number;
+      d: unknown;
+    }>();
+  });
+
+  test("$ref resolves a plain-name $anchor in $defs or definitions", () => {
+    type Root = {
+      type: "object";
+      properties: {
+        id: { $ref: "#ident" };
+        legacy: { $ref: "#old" };
+        missing: { $ref: "#nope" };
+      };
+      required: ["id", "legacy", "missing"];
+      $defs: { Identifier: { $anchor: "ident"; type: "string" } };
+      definitions: { Old: { $anchor: "old"; type: "integer" } };
+    };
+    expectTypeOf<FromSchema<Root>>().toEqualTypeOf<{
+      id: string;
+      legacy: number;
+      missing: unknown;
+    }>();
+  });
+
+  test("external and $dynamicRef references stay unknown", () => {
+    type Root = {
+      type: "object";
+      properties: {
+        ext: { $ref: "https://example.com/schema.json#/$defs/A" };
+        dyn: { $dynamicRef: "#node" };
+      };
+      required: ["ext", "dyn"];
+    };
+    expectTypeOf<FromSchema<Root>>().toEqualTypeOf<{ ext: unknown; dyn: unknown }>();
+  });
+
   test("nullable: true adds null", () => {
     type S = { anyOf: [{ type: "string" }]; nullable: true };
     expectTypeOf<FromSchema<S>>().toEqualTypeOf<string | null>();

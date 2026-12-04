@@ -1,5 +1,6 @@
 import type {
   ContentBlock,
+  Icon,
   InputRequiredResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
@@ -66,6 +67,11 @@ export type ToolDefinition<
   inputSchema: InputSchema;
   outputSchema?: OutputSchema;
   annotations?: Annotations;
+  /** Icons a client may show for the tool, emitted on `tools/list` verbatim. */
+  icons?: Icon[];
+  /** Tool metadata emitted on `tools/list` verbatim, e.g. an MCP Apps
+   * `{ ui: { resourceUri: "ui://..." } }` link. Not part of `IntrospectionOf`. */
+  _meta?: Record<string, unknown>;
   handler: ToolHandler<InputSchema, OutputSchema>;
 };
 
@@ -82,6 +88,8 @@ export type AnyToolDefinition = {
   inputSchema: unknown;
   outputSchema?: unknown;
   annotations?: ToolAnnotations;
+  icons?: Icon[];
+  _meta?: Record<string, unknown>;
   handler: (args: any, extra: ToolExtra) => any;
 };
 

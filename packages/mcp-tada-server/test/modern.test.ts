@@ -4,6 +4,7 @@ import {
   InMemoryTransport,
   Server,
   type InputRequiredResult,
+  type ServerOptions,
 } from "@modelcontextprotocol/server";
 import { initMcpTada } from "mcp-tada";
 import { buildIntrospectionData, formatDts, parseDtsSnapshot } from "mcp-tada/cli";
@@ -34,11 +35,14 @@ const requestConfirmation: InputRequiredResult = {
   },
 };
 
-async function connectModern<T extends Record<string, AnyToolDefinition>>(tools: T) {
+async function connectModern<T extends Record<string, AnyToolDefinition>>(
+  tools: T,
+  serverOptions?: ServerOptions,
+) {
   const wireResults: unknown[] = [];
   const endpoint = createMcpHandler(
     () => {
-      const server = new Server({ name: "modern-test", version: "1" });
+      const server = new Server({ name: "modern-test", version: "1" }, serverOptions);
       registerTools(server, tools, { validateOutput: true });
       return server;
     },
@@ -69,6 +73,48 @@ async function connectModern<T extends Record<string, AnyToolDefinition>>(tools:
 }
 
 describe("modern tool results", () => {
+  it("sends the server's tools/list cache hints, defaulting to ttlMs 0 and private", async () => {
+    const tools = defineTools([
+      defineTool({
+        name: "noop",
+        inputSchema: { type: "object" },
+        handler: () => ({ content: [] }),
+      }),
+    ]);
+    const hinted = await connectModern(tools, {
+      cacheHints: { "tools/list": { ttlMs: 60_000, cacheScope: "public" } },
+    });
+    const unhinted = await connectModern(tools);
+    try {
+      expect(await hinted.client.listTools()).toMatchObject({
+        ttlMs: 60_000,
+        cacheScope: "public",
+      });
+      expect(await unhinted.client.listTools()).toMatchObject({ ttlMs: 0, cacheScope: "private" });
+    } finally {
+      await hinted.client.close();
+      await unhinted.client.close();
+    }
+  });
+
+  it("rejects an unknown tool with Invalid Params on 2026-07-28", async () => {
+    const tools = defineTools([
+      defineTool({
+        name: "noop",
+        inputSchema: { type: "object" },
+        handler: () => ({ content: [] }),
+      }),
+    ]);
+    const { client } = await connectModern(tools);
+    try {
+      await expect(client.callTool({ name: "nope", arguments: {} })).rejects.toMatchObject({
+        code: -32602,
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
   it("enforces schema constraints before calling a handler and validates completed output", async () => {
     const handler = vi.fn(() => -1);
     const tools = defineTools([

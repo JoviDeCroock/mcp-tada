@@ -66,6 +66,10 @@ describe("protocol negotiation", () => {
         cacheHints: result.meta.cacheHints,
       });
     }
+    if (protocol !== "legacy") {
+      expect(result.meta.extensions).toEqual(["io.modelcontextprotocol/ui"]);
+      expect(result.text).toContain('// capabilities.extensions: ["io.modelcontextprotocol/ui"]');
+    }
   });
 
   it("keeps v1 pagination and rejects unsupported negotiation before spawning", async () => {

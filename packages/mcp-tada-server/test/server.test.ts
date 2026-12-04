@@ -94,8 +94,41 @@ describe("registerTools", () => {
     expect(result.content).toEqual([{ type: "text", text: JSON.stringify({ total: 5 }) }]);
   });
 
-  it("throws for an unknown tool (protocol-level error)", async () => {
-    await expect(client.callTool({ name: "nope", arguments: {} })).rejects.toThrow();
+  it("rejects an unknown tool with a protocol-level Invalid Params error", async () => {
+    await expect(client.callTool({ name: "nope", arguments: {} })).rejects.toMatchObject({
+      code: -32602,
+      message: expect.stringContaining("Unknown tool: nope"),
+    });
+  });
+
+  it("emits icons and _meta on tools/list verbatim", async () => {
+    const decorated = defineTools([
+      {
+        name: "chart",
+        inputSchema: { type: "object" },
+        icons: [{ src: "https://example.com/chart.svg", mimeType: "image/svg+xml" }],
+        _meta: { ui: { resourceUri: "ui://charts/view" } },
+        handler: async () => ({ content: [] }),
+      },
+    ]);
+    const decoratedServer = new McpServer({ name: "decorated", version: "0.0.0" });
+    registerTools(decoratedServer, decorated);
+    const decoratedClient = new Client({ name: "decorated-client", version: "0.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      decoratedClient.connect(clientTransport),
+      decoratedServer.connect(serverTransport),
+    ]);
+    try {
+      const [chart] = (await decoratedClient.listTools()).tools;
+      expect(chart?.icons).toEqual([
+        { src: "https://example.com/chart.svg", mimeType: "image/svg+xml" },
+      ]);
+      expect(chart?._meta).toEqual({ ui: { resourceUri: "ui://charts/view" } });
+    } finally {
+      await decoratedClient.close();
+      await decoratedServer.close();
+    }
   });
 
   it("rejects invalid input with isError instead of invoking the handler", async () => {

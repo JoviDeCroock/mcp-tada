@@ -63,6 +63,37 @@ await safe.callTool("peek"); // ok
 await safe.callTool("wipe"); // compile error
 ```
 
+## Icons and `_meta`
+
+`icons` and `_meta` on a definition are emitted on `tools/list` verbatim. Use `_meta` for
+extension metadata such as an MCP Apps UI link:
+
+```ts
+defineTool({
+  name: "show_chart",
+  inputSchema: { type: "object" },
+  icons: [{ src: "https://example.com/chart.svg", mimeType: "image/svg+xml" }],
+  _meta: { ui: { resourceUri: "ui://charts/view" } },
+  handler,
+});
+```
+
+Neither is part of `IntrospectionOf`, matching what `mcp-tada introspect` records.
+
+## Cache hints
+
+On 2026-07-28 connections, `tools/list` results carry `ttlMs` and `cacheScope`. `registerTools`
+leaves them to the SDK, which reads the server's `cacheHints` option and otherwise sends
+`ttlMs: 0` and `cacheScope: "private"`:
+
+```ts
+const server = new McpServer(
+  { name: "my-server", version: "1.0.0" },
+  { cacheHints: { "tools/list": { ttlMs: 60_000, cacheScope: "public" } } },
+);
+registerTools(server, tools);
+```
+
 ## Handler context
 
 A handler receives `(args, ctx)`. `ctx` is SDK v2's `ServerContext`, exported here as `ToolExtra`:
@@ -104,7 +135,8 @@ listing the errors, per MCP's invalid-input execution error rather than a protoc
 
 A handler that throws is caught the same way: the result carries `isError: true` and the error's
 message as a text block, not a JSON-RPC protocol error. The one case that remains a protocol-level
-error is calling an unknown tool name, per the spec.
+error is calling an unknown tool name, which is rejected with Invalid Params (`-32602`), per the
+spec.
 
 Pass `{ validateOutput: true }` as a third argument to also validate a handler's
 `structuredContent` against `outputSchema` before it goes on the wire:
