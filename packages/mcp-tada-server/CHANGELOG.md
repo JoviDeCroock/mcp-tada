@@ -1,5 +1,19 @@
 # mcp-tada-server
 
+## 0.4.0
+
+### Minor Changes
+
+- [`f5fb4eb`](https://github.com/JoviDeCroock/mcp-tada/commit/f5fb4eb1b6b156233a19efb0ff19a9c32aa01ca1) Thanks [@JoviDeCroock](https://github.com/JoviDeCroock)! - Emit a tool definition's `icons` and `_meta` on `tools/list`, so tools can declare extension metadata such as an MCP Apps `ui://` resource link.
+
+### Patch Changes
+
+- [`8656e5f`](https://github.com/JoviDeCroock/mcp-tada/commit/8656e5fcbeb7bd0c1ed4b6a705289ff9f79d1a0f) Thanks [@JoviDeCroock](https://github.com/JoviDeCroock)! - Validate tool inputs and optional outputs against JSON Schema 2020-12 or explicit draft-07, rejecting invalid schemas and unresolved references without fetching them.
+
+- [`f5fb4eb`](https://github.com/JoviDeCroock/mcp-tada/commit/f5fb4eb1b6b156233a19efb0ff19a9c32aa01ca1) Thanks [@JoviDeCroock](https://github.com/JoviDeCroock)! - Reject calls to an unknown tool with JSON-RPC Invalid Params (`-32602`), as the MCP specification requires, instead of Internal Error (`-32603`).
+- Updated dependencies [[`f5fb4eb`](https://github.com/JoviDeCroock/mcp-tada/commit/f5fb4eb1b6b156233a19efb0ff19a9c32aa01ca1), [`8656e5f`](https://github.com/JoviDeCroock/mcp-tada/commit/8656e5fcbeb7bd0c1ed4b6a705289ff9f79d1a0f), [`f5fb4eb`](https://github.com/JoviDeCroock/mcp-tada/commit/f5fb4eb1b6b156233a19efb0ff19a9c32aa01ca1)]:
+  - mcp-tada@0.6.0
+
 ## 0.3.0
 
 ### Minor Changes
