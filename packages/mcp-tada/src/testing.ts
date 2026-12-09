@@ -175,6 +175,19 @@ function isFullResult(value: unknown): value is { content: unknown[] } {
   );
 }
 
+// Keep enumerable extension fields and protocol fields supplied by class getters.
+// Read each field once. The caller has already checked content and will generate it.
+function copyStructuredEnvelope(value: object): Record<string, unknown> {
+  const keys = new Set(
+    Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key)),
+  );
+  for (const key of ["structuredContent", "_meta", "isError"]) {
+    if (key in value) keys.add(key);
+  }
+  keys.delete("content");
+  return Object.fromEntries(Array.from(keys, (key) => [key, Reflect.get(value, key)]));
+}
+
 /**
  * Builds a `TypedClient<I>` backed by in-memory handlers instead of a server. It has the same
  * `callTool`, `tools`, `getPrompt`, `readResource`, `readResourceTemplate`, and `list*` methods
@@ -214,23 +227,17 @@ export function mockMcpTada<I extends Introspection>(
     const handler = tools[name];
     const value = typeof handler === "function" ? await handler(args, options) : handler;
     if (isFullResult(value)) return value;
-    const { structuredContent, _meta, isError, ...fields } =
+    const fields =
       typeof value === "object" && value !== null && "structuredContent" in value
-        ? value
+        ? copyStructuredEnvelope(value)
         : { structuredContent: value };
-    const text = JSON.stringify(structuredContent);
+    const text = JSON.stringify(fields.structuredContent);
     if (text === undefined) {
       throw new TypeError(
         `mcp-tada/testing: tool "${name}" needs JSON-serializable structuredContent to generate a text block`,
       );
     }
-    return {
-      ...fields,
-      ...(_meta !== undefined ? { _meta } : {}),
-      ...(isError !== undefined ? { isError } : {}),
-      structuredContent,
-      content: [{ type: "text", text }],
-    };
+    return { ...fields, content: [{ type: "text", text }] };
   }
 
   async function getPrompt(name: string, args?: unknown, options?: RequestOptions) {

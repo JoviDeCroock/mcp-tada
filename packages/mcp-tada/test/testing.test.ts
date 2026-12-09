@@ -85,6 +85,28 @@ describe("mockMcpTada", () => {
     expect(reads).toBe(1);
   });
 
+  it("reads each own envelope getter once when generating content", async () => {
+    const envelope = { structuredContent: 1, _meta: { trace: "abc" }, isError: false as const };
+    const fields = { ...envelope, content: undefined, extension: "extra" };
+    const reads = new Set<string>();
+    for (const [key, value] of Object.entries(fields)) {
+      Object.defineProperty(envelope, key, {
+        enumerable: true,
+        get() {
+          if (reads.has(key)) throw new Error(`read ${key} twice`);
+          reads.add(key);
+          return value;
+        },
+      });
+    }
+    const mcp = mockMcpTada<introspection>({ tools: { echo: envelope } });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      ...fields,
+      content: [{ type: "text", text: "1" }],
+    });
+    expect(reads).toEqual(new Set(Object.keys(fields)));
+  });
+
   it("rejects payloads that cannot produce a JSON text block", async () => {
     const mcp = mockMcpTada<introspection>({
       tools: { echo: { structuredContent: { toJSON: () => undefined } } },
