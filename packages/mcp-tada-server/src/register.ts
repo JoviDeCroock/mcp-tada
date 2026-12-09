@@ -116,7 +116,7 @@ export function registerTools<Tools extends Record<string, AnyToolDefinition>>(
       // tool output schema. The SDK validates its shape and negotiated protocol era.
       if (isInputRequiredResult(result)) return result;
 
-      if (!tool.outputSchema) {
+      if (!tool.outputSchema || (result?.isError === true && Array.isArray(result.content))) {
         return result;
       }
 

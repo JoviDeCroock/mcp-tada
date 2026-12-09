@@ -225,7 +225,7 @@ combined.split("gh__search"); // -> { server: "gh", tool: "search" }
 
 ## Testing
 
-`mcp-tada/testing` exports `mockMcpTada<introspection>(handlers)`, a `TypedClient` backed by in-memory handlers instead of a server. Each tool handler's arguments are typed from the tool's `inputSchema`, and its return is either a full result or, for a tool with an `outputSchema`, the bare `structuredContent`, which the mock wraps the way an SDK server would. `resources` handlers are keyed by URI (any URI, with the snapshot's known ones typed on `mimeType`) and `resourceTemplates` by name with typed `params`. Every map is partial: calling an unmocked tool, prompt, or resource throws, naming it, so a test only describes what it exercises. Every call is recorded on `calls` (and `promptCalls`, `resourceCalls`), as a union on `name` so a comparison narrows `args`.
+`mcp-tada/testing` exports `mockMcpTada<introspection>(handlers)`, a `TypedClient` backed by in-memory handlers instead of a server. Each tool handler's arguments are typed from the tool's `inputSchema`, and it may return a full result, a `{ structuredContent: value }` envelope, or (for a tool with an `outputSchema`) the bare value. The mock fills omitted `content` with one JSON text block and respects an explicit `content: []`. If your data has its own `structuredContent` field or `content` array, wrap the data in `{ structuredContent: data }`. `resources` handlers are keyed by URI (any URI, with the snapshot's known ones typed on `mimeType`) and `resourceTemplates` by name with typed `params`. Every map is partial: calling an unmocked tool, prompt, or resource throws, naming it, so a test only describes what it exercises. Every call is recorded on `calls` (and `promptCalls`, `resourceCalls`), as a union on `name` so a comparison narrows `args`.
 
 ```ts
 import { mockMcpTada } from "mcp-tada/testing";
@@ -277,12 +277,17 @@ pnpm add mcp-tada-server mcp-tada @modelcontextprotocol/server
 ```
 
 ```ts
-import { defineTools, registerTools, type IntrospectionOf } from "mcp-tada-server";
+import { defineTool, defineTools, registerTools, type IntrospectionOf } from "mcp-tada-server";
 
-const tools = defineTools([{ name: "sum", inputSchema, handler: async (args) => ({ total: args.a + args.b }) }]);
+const tools = defineTools([
+  defineTool({ name: "sum", inputSchema, outputSchema, handler: ({ a, b }) => ({ total: a + b }) }),
+]);
 registerTools(server, tools);
 const mcp = initMcpTada<IntrospectionOf<typeof tools>>().typed(client);
 ```
+
+Use `defineTool` on each entry to check its handler against the schemas. A handler can return
+`{ isError: true, content: [...] }` when it fails, even when the tool declares an output schema.
 
 With protocol 2026-07-28, server handlers may return an SDK `InputRequiredResult` to request
 elicitation before producing their schema-typed output. The SDK client handles the intermediate

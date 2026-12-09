@@ -1,4 +1,5 @@
 import type {
+  CallToolResult,
   ContentBlock,
   Icon,
   InputRequiredResult,
@@ -45,6 +46,7 @@ export type UnstructuredToolReturn = {
 
 type HandlerReturn<OutputSchema> =
   | InputRequiredResult
+  | (CallToolResult & { isError: true })
   | (OutputSchema extends undefined
       ? UnstructuredToolReturn
       : StructuredToolReturn<FromSchema<OutputSchema>>);
@@ -110,7 +112,7 @@ export function defineTool<
   return definition;
 }
 
-/** Declares several tools at once and collects them into a name-keyed record. */
+/** Collects tools into a name-keyed record. Use `defineTool` on each entry for schema-checked handlers. */
 export function defineTools<const Defs extends readonly AnyToolDefinition[]>(
   definitions: Defs,
 ): { [D in Defs[number] as D["name"]]: D } {

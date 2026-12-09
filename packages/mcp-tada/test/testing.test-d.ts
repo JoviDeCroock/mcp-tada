@@ -37,6 +37,26 @@ describe("mockMcpTada types", () => {
     });
   });
 
+  it("checks the payload when a structured envelope omits content", () => {
+    mockMcpTada<introspection>({
+      tools: {
+        // @ts-expect-error the wrapped conditions field must still be a string
+        "get-structured-content": {
+          structuredContent: { temperature: 1, conditions: 2, humidity: 2 },
+        },
+      },
+    });
+  });
+
+  it("requires a defined payload to generate content without an output schema", () => {
+    mockMcpTada<introspection>({
+      tools: {
+        // @ts-expect-error undefined supplies neither a JSON value nor a content block
+        echo: { structuredContent: undefined },
+      },
+    });
+  });
+
   it("rejects unknown tool names", () => {
     mockMcpTada<introspection>({
       // @ts-expect-error not a tool in the snapshot

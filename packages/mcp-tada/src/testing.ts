@@ -30,20 +30,31 @@ import type {
   Tool,
 } from "./wire.js";
 
+// A data object with its own structuredContent must be returned inside an explicit envelope.
+type BareMockOutput<T> = T extends object ? T & { structuredContent?: never } : T;
+
 /**
  * What a mocked tool may resolve to: a full `CallToolResult` (typed like the real client's
  * result, so `isError: true` is allowed), or, for a tool with an `outputSchema`, the bare
  * `structuredContent`, which the mock wraps the way an SDK server would (serialized into a
- * single text block plus `structuredContent`). A bare value that itself has a `content` array
- * is read as a full result; wrap it explicitly in that case.
+ * single text block plus `structuredContent`). An explicit `structuredContent` envelope
+ * also gets a text block when `content` is omitted.
  */
 export type MockToolReturn<I extends Introspection, N extends ToolNames<I>> =
-  | { content: ContentBlock[]; isError: true; structuredContent?: unknown }
-  | (I["tools"][N] extends { outputSchema: unknown }
-      ?
-          | ToolOutput<I, N>
-          | { content: ContentBlock[]; isError?: false; structuredContent: ToolOutput<I, N> }
-      : { content: ContentBlock[]; isError?: false; structuredContent?: unknown });
+  | (I["tools"][N] extends { outputSchema: unknown } ? BareMockOutput<ToolOutput<I, N>> : never)
+  | ({
+      _meta?: Record<string, unknown>;
+    } & (
+      | { content: ContentBlock[]; isError: true; structuredContent?: unknown }
+      | {
+          content?: ContentBlock[];
+          isError?: false;
+          structuredContent: ToolOutput<I, N> & (NonNullable<unknown> | null);
+        }
+      | (I["tools"][N] extends { outputSchema: unknown }
+          ? never
+          : { content: ContentBlock[]; isError?: false; structuredContent?: unknown })
+    ));
 
 /** A mocked tool: a fixed value, or a function of the typed `args` (and the call's options). */
 export type MockToolHandler<I extends Introspection, N extends ToolNames<I>> =
@@ -164,6 +175,19 @@ function isFullResult(value: unknown): value is { content: unknown[] } {
   );
 }
 
+// Keep enumerable extension fields and protocol fields supplied by class getters.
+// Read each field once. The caller has already checked content and will generate it.
+function copyStructuredEnvelope(value: object): Record<string, unknown> {
+  const keys = new Set(
+    Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key)),
+  );
+  for (const key of ["structuredContent", "_meta", "isError"]) {
+    if (key in value) keys.add(key);
+  }
+  keys.delete("content");
+  return Object.fromEntries(Array.from(keys, (key) => [key, Reflect.get(value, key)]));
+}
+
 /**
  * Builds a `TypedClient<I>` backed by in-memory handlers instead of a server. It has the same
  * `callTool`, `tools`, `getPrompt`, `readResource`, `readResourceTemplate`, and `list*` methods
@@ -203,10 +227,17 @@ export function mockMcpTada<I extends Introspection>(
     const handler = tools[name];
     const value = typeof handler === "function" ? await handler(args, options) : handler;
     if (isFullResult(value)) return value;
-    return {
-      content: [{ type: "text", text: JSON.stringify(value) }],
-      structuredContent: value,
-    };
+    const fields =
+      typeof value === "object" && value !== null && "structuredContent" in value
+        ? copyStructuredEnvelope(value)
+        : { structuredContent: value };
+    const text = JSON.stringify(fields.structuredContent);
+    if (text === undefined) {
+      throw new TypeError(
+        `mcp-tada/testing: tool "${name}" needs JSON-serializable structuredContent to generate a text block`,
+      );
+    }
+    return { ...fields, content: [{ type: "text", text }] };
   }
 
   async function getPrompt(name: string, args?: unknown, options?: RequestOptions) {

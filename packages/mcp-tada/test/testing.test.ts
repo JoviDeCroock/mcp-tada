@@ -23,6 +23,97 @@ describe("mockMcpTada", () => {
     ]);
   });
 
+  it("serializes the structured payload once and preserves explicit content", async () => {
+    type Snapshot = {
+      tools: {
+        sample: {
+          inputSchema: { type: "object" };
+          outputSchema: {
+            type: "object";
+            properties: { structuredContent: { type: "number" } };
+            required: ["structuredContent"];
+          };
+        };
+      };
+    };
+    const payload = { structuredContent: 0 };
+    const mock = mockMcpTada<Snapshot>({
+      tools: { sample: { structuredContent: payload, isError: false } },
+    });
+    expect(await mock.tools.sample()).toEqual({
+      isError: false,
+      content: [{ type: "text", text: JSON.stringify(payload) }],
+      structuredContent: payload,
+    });
+    const quiet = mockMcpTada<Snapshot>({
+      tools: { sample: { structuredContent: payload, content: [] } },
+    });
+    expect(await quiet.tools.sample()).toEqual({ structuredContent: payload, content: [] });
+  });
+
+  it("mirrors null structured content from a tool without an output schema", async () => {
+    const mcp = mockMcpTada<introspection>({
+      tools: { echo: { structuredContent: null, _meta: { trace: "abc" } } },
+    });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      structuredContent: null,
+      _meta: { trace: "abc" },
+      content: [{ type: "text", text: "null" }],
+    });
+  });
+
+  it("reads inherited result fields and serializes the payload once", async () => {
+    let reads = 0;
+    class Result {
+      get structuredContent() {
+        return ++reads;
+      }
+      get _meta() {
+        return { trace: "abc" };
+      }
+      get isError() {
+        return false as const;
+      }
+    }
+    const mcp = mockMcpTada<introspection>({ tools: { echo: new Result() } });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      structuredContent: 1,
+      _meta: { trace: "abc" },
+      isError: false,
+      content: [{ type: "text", text: "1" }],
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("reads each own envelope getter once when generating content", async () => {
+    const envelope = { structuredContent: 1, _meta: { trace: "abc" }, isError: false as const };
+    const fields = { ...envelope, content: undefined, extension: "extra" };
+    const reads = new Set<string>();
+    for (const [key, value] of Object.entries(fields)) {
+      Object.defineProperty(envelope, key, {
+        enumerable: true,
+        get() {
+          if (reads.has(key)) throw new Error(`read ${key} twice`);
+          reads.add(key);
+          return value;
+        },
+      });
+    }
+    const mcp = mockMcpTada<introspection>({ tools: { echo: envelope } });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      ...fields,
+      content: [{ type: "text", text: "1" }],
+    });
+    expect(reads).toEqual(new Set(Object.keys(fields)));
+  });
+
+  it("rejects payloads that cannot produce a JSON text block", async () => {
+    const mcp = mockMcpTada<introspection>({
+      tools: { echo: { structuredContent: { toJSON: () => undefined } } },
+    });
+    await expect(mcp.tools.echo({ message: "hi" })).rejects.toThrow(/echo.*JSON-serializable/);
+  });
+
   it("passes a full result through untouched, including errors", async () => {
     const mcp = mockMcpTada<introspection>({
       tools: {
