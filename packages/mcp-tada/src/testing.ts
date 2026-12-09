@@ -214,7 +214,7 @@ export function mockMcpTada<I extends Introspection>(
     const handler = tools[name];
     const value = typeof handler === "function" ? await handler(args, options) : handler;
     if (isFullResult(value)) return value;
-    const { structuredContent, ...fields } =
+    const { structuredContent, _meta, isError, ...fields } =
       typeof value === "object" && value !== null && "structuredContent" in value
         ? value
         : { structuredContent: value };
@@ -224,7 +224,13 @@ export function mockMcpTada<I extends Introspection>(
         `mcp-tada/testing: tool "${name}" needs JSON-serializable structuredContent to generate a text block`,
       );
     }
-    return { ...fields, structuredContent, content: [{ type: "text", text }] };
+    return {
+      ...fields,
+      ...(_meta !== undefined ? { _meta } : {}),
+      ...(isError !== undefined ? { isError } : {}),
+      structuredContent,
+      content: [{ type: "text", text }],
+    };
   }
 
   async function getPrompt(name: string, args?: unknown, options?: RequestOptions) {

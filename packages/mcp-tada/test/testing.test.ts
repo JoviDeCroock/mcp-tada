@@ -62,16 +62,24 @@ describe("mockMcpTada", () => {
     });
   });
 
-  it("reads an inherited structuredContent getter once for the payload and text", async () => {
+  it("reads inherited result fields and serializes the payload once", async () => {
     let reads = 0;
     class Result {
       get structuredContent() {
         return ++reads;
       }
+      get _meta() {
+        return { trace: "abc" };
+      }
+      get isError() {
+        return false as const;
+      }
     }
     const mcp = mockMcpTada<introspection>({ tools: { echo: new Result() } });
     expect(await mcp.tools.echo({ message: "hi" })).toEqual({
       structuredContent: 1,
+      _meta: { trace: "abc" },
+      isError: false,
       content: [{ type: "text", text: "1" }],
     });
     expect(reads).toBe(1);
