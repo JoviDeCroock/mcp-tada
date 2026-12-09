@@ -52,11 +52,36 @@ describe("mockMcpTada", () => {
   });
 
   it("mirrors null structured content from a tool without an output schema", async () => {
-    const mcp = mockMcpTada<introspection>({ tools: { echo: { structuredContent: null } } });
+    const mcp = mockMcpTada<introspection>({
+      tools: { echo: { structuredContent: null, _meta: { trace: "abc" } } },
+    });
     expect(await mcp.tools.echo({ message: "hi" })).toEqual({
       structuredContent: null,
+      _meta: { trace: "abc" },
       content: [{ type: "text", text: "null" }],
     });
+  });
+
+  it("reads an inherited structuredContent getter once for the payload and text", async () => {
+    let reads = 0;
+    class Result {
+      get structuredContent() {
+        return ++reads;
+      }
+    }
+    const mcp = mockMcpTada<introspection>({ tools: { echo: new Result() } });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      structuredContent: 1,
+      content: [{ type: "text", text: "1" }],
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("rejects payloads that cannot produce a JSON text block", async () => {
+    const mcp = mockMcpTada<introspection>({
+      tools: { echo: { structuredContent: { toJSON: () => undefined } } },
+    });
+    await expect(mcp.tools.echo({ message: "hi" })).rejects.toThrow(/echo.*JSON-serializable/);
   });
 
   it("passes a full result through untouched, including errors", async () => {

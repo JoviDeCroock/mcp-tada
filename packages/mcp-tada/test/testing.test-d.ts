@@ -48,6 +48,15 @@ describe("mockMcpTada types", () => {
     });
   });
 
+  it("requires a defined payload to generate content without an output schema", () => {
+    mockMcpTada<introspection>({
+      tools: {
+        // @ts-expect-error undefined supplies neither a JSON value nor a content block
+        echo: { structuredContent: undefined },
+      },
+    });
+  });
+
   it("rejects unknown tool names", () => {
     mockMcpTada<introspection>({
       // @ts-expect-error not a tool in the snapshot

@@ -41,14 +41,20 @@ type BareMockOutput<T> = T extends object ? T & { structuredContent?: never } : 
  * also gets a text block when `content` is omitted.
  */
 export type MockToolReturn<I extends Introspection, N extends ToolNames<I>> =
-  | { content: ContentBlock[]; isError: true; structuredContent?: unknown }
-  | (I["tools"][N] extends { outputSchema: unknown }
-      ?
-          | BareMockOutput<ToolOutput<I, N>>
-          | { content?: ContentBlock[]; isError?: false; structuredContent: ToolOutput<I, N> }
-      :
-          | { content: ContentBlock[]; isError?: false; structuredContent?: unknown }
-          | { structuredContent: unknown; isError?: false; content?: ContentBlock[] });
+  | (I["tools"][N] extends { outputSchema: unknown } ? BareMockOutput<ToolOutput<I, N>> : never)
+  | ({
+      _meta?: Record<string, unknown>;
+    } & (
+      | { content: ContentBlock[]; isError: true; structuredContent?: unknown }
+      | {
+          content?: ContentBlock[];
+          isError?: false;
+          structuredContent: ToolOutput<I, N> & (NonNullable<unknown> | null);
+        }
+      | (I["tools"][N] extends { outputSchema: unknown }
+          ? never
+          : { content: ContentBlock[]; isError?: false; structuredContent?: unknown })
+    ));
 
 /** A mocked tool: a fixed value, or a function of the typed `args` (and the call's options). */
 export type MockToolHandler<I extends Introspection, N extends ToolNames<I>> =
@@ -208,14 +214,17 @@ export function mockMcpTada<I extends Introspection>(
     const handler = tools[name];
     const value = typeof handler === "function" ? await handler(args, options) : handler;
     if (isFullResult(value)) return value;
-    const result =
+    const { structuredContent, ...fields } =
       typeof value === "object" && value !== null && "structuredContent" in value
         ? value
         : { structuredContent: value };
-    return {
-      ...result,
-      content: [{ type: "text", text: JSON.stringify(result.structuredContent) }],
-    };
+    const text = JSON.stringify(structuredContent);
+    if (text === undefined) {
+      throw new TypeError(
+        `mcp-tada/testing: tool "${name}" needs JSON-serializable structuredContent to generate a text block`,
+      );
+    }
+    return { ...fields, structuredContent, content: [{ type: "text", text }] };
   }
 
   async function getPrompt(name: string, args?: unknown, options?: RequestOptions) {
