@@ -277,6 +277,51 @@ describe("modern tool results", () => {
     }
   });
 
+  it("passes declared errors through and keeps wrapped error-shaped data as a success", async () => {
+    const error = {
+      isError: true as const,
+      content: [{ type: "text" as const, text: "unavailable" }],
+      _meta: { retry: true },
+    };
+    const tools = defineTools([
+      defineTool({
+        name: "fail",
+        inputSchema: { type: "object" },
+        outputSchema: { type: "number" },
+        handler: () => error,
+      }),
+      defineTool({
+        name: "details",
+        inputSchema: { type: "object" },
+        outputSchema: { type: "number" },
+        handler: () => ({ ...error, structuredContent: { reason: "offline" } }),
+      }),
+      defineTool({
+        name: "data",
+        inputSchema: { type: "object" },
+        outputSchema: { type: "object" },
+        handler: () => ({ structuredContent: error, content: [] }),
+      }),
+    ]);
+    const { client, mcp } = await connectModern(tools);
+    try {
+      await mcp.listTools();
+      const failed = await mcp.callTool("fail");
+      expect(failed).toMatchObject(error);
+      expect(failed).not.toHaveProperty("structuredContent");
+      expect(await mcp.callTool("details")).toMatchObject({
+        ...error,
+        structuredContent: { reason: "offline" },
+      });
+      const data = await mcp.callTool("data");
+      expect(data.isError).not.toBe(true);
+      expect(data.structuredContent).toEqual(error);
+      expect(data.content).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("keeps explicitly wrapped discriminator-shaped data as structured output", async () => {
     const tools = defineTools([
       {

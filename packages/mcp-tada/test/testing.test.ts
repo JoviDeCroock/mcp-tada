@@ -23,6 +23,42 @@ describe("mockMcpTada", () => {
     ]);
   });
 
+  it("serializes the structured payload once and preserves explicit content", async () => {
+    type Snapshot = {
+      tools: {
+        sample: {
+          inputSchema: { type: "object" };
+          outputSchema: {
+            type: "object";
+            properties: { structuredContent: { type: "number" } };
+            required: ["structuredContent"];
+          };
+        };
+      };
+    };
+    const payload = { structuredContent: 0 };
+    const mock = mockMcpTada<Snapshot>({
+      tools: { sample: { structuredContent: payload, isError: false } },
+    });
+    expect(await mock.tools.sample()).toEqual({
+      isError: false,
+      content: [{ type: "text", text: JSON.stringify(payload) }],
+      structuredContent: payload,
+    });
+    const quiet = mockMcpTada<Snapshot>({
+      tools: { sample: { structuredContent: payload, content: [] } },
+    });
+    expect(await quiet.tools.sample()).toEqual({ structuredContent: payload, content: [] });
+  });
+
+  it("mirrors null structured content from a tool without an output schema", async () => {
+    const mcp = mockMcpTada<introspection>({ tools: { echo: { structuredContent: null } } });
+    expect(await mcp.tools.echo({ message: "hi" })).toEqual({
+      structuredContent: null,
+      content: [{ type: "text", text: "null" }],
+    });
+  });
+
   it("passes a full result through untouched, including errors", async () => {
     const mcp = mockMcpTada<introspection>({
       tools: {

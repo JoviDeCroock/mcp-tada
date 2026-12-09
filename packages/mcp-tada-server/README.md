@@ -16,11 +16,11 @@ one for the v1 `@modelcontextprotocol/sdk`.
 
 ```ts
 import { McpServer } from "@modelcontextprotocol/server";
-import { defineTools, registerTools, type IntrospectionOf } from "mcp-tada-server";
+import { defineTool, defineTools, registerTools, type IntrospectionOf } from "mcp-tada-server";
 import { initMcpTada } from "mcp-tada";
 
 export const tools = defineTools([
-  {
+  defineTool({
     name: "sum",
     inputSchema: {
       type: "object",
@@ -34,7 +34,7 @@ export const tools = defineTools([
     },
     // `args` is typed { a: number; b: number }, return is typed from outputSchema
     handler: async (args) => ({ total: args.a + args.b }),
-  },
+  }),
 ]);
 
 const server = new McpServer({ name: "my-server", version: "1.0.0" });
@@ -44,7 +44,32 @@ registerTools(server, tools);
 declare const client: import("@modelcontextprotocol/client").Client;
 const mcp = initMcpTada<IntrospectionOf<typeof tools>>().typed(client);
 const result = await mcp.callTool("sum", { a: 1, b: 2 });
-result.structuredContent.total; // typed as number
+if (!result.isError) result.structuredContent.total; // typed as number
+```
+
+Use `defineTool` on each entry to infer the handler arguments and check its successful return.
+`defineTools` collects the entries by name.
+
+## Checking a native SDK callback
+
+If you use SDK 2.5's `McpServer.registerTool` directly, pass mcp-tada's inferred type to
+`fromJsonSchema` and annotate the callback with `ToolCallback`. This checks the successful
+return against the same JSON Schema literal you register.
+
+```ts
+import { fromJsonSchema, type ToolCallback } from "@modelcontextprotocol/server";
+import type { FromOutputSchema } from "mcp-tada";
+
+const schema = {
+  type: "object",
+  properties: { total: { type: "number" } },
+  required: ["total"],
+} as const;
+const outputSchema = fromJsonSchema<FromOutputSchema<typeof schema>>(schema);
+const count: ToolCallback<undefined, typeof outputSchema> = () => ({
+  structuredContent: { total: 3 },
+});
+server.registerTool("count", { outputSchema }, count);
 ```
 
 ## Annotations
@@ -132,6 +157,12 @@ levels and 100000 nodes. Compiled validators are cached for up to 128 schema con
 changing a schema does not reuse an old validator. Exceeded limits return validation errors.
 On a mismatch the handler is never called: the result carries `isError: true` and a text block
 listing the errors, per MCP's invalid-input execution error rather than a protocol error.
+
+A handler can also return an error directly, for example
+`{ isError: true, content: [{ type: "text", text: "Service unavailable" }] }`.
+An error may include its own structured details. The tool's output schema applies only to
+successful results. If a successful value itself has `isError: true` and a `content` array,
+return `{ structuredContent: value }` so the value reaches the client as data.
 
 A handler that throws is caught the same way: the result carries `isError: true` and the error's
 message as a text block, not a JSON-RPC protocol error. The one case that remains a protocol-level

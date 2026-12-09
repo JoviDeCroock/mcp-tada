@@ -30,20 +30,25 @@ import type {
   Tool,
 } from "./wire.js";
 
+// A data object with its own structuredContent must be returned inside an explicit envelope.
+type BareMockOutput<T> = T extends object ? T & { structuredContent?: never } : T;
+
 /**
  * What a mocked tool may resolve to: a full `CallToolResult` (typed like the real client's
  * result, so `isError: true` is allowed), or, for a tool with an `outputSchema`, the bare
  * `structuredContent`, which the mock wraps the way an SDK server would (serialized into a
- * single text block plus `structuredContent`). A bare value that itself has a `content` array
- * is read as a full result; wrap it explicitly in that case.
+ * single text block plus `structuredContent`). An explicit `structuredContent` envelope
+ * also gets a text block when `content` is omitted.
  */
 export type MockToolReturn<I extends Introspection, N extends ToolNames<I>> =
   | { content: ContentBlock[]; isError: true; structuredContent?: unknown }
   | (I["tools"][N] extends { outputSchema: unknown }
       ?
-          | ToolOutput<I, N>
-          | { content: ContentBlock[]; isError?: false; structuredContent: ToolOutput<I, N> }
-      : { content: ContentBlock[]; isError?: false; structuredContent?: unknown });
+          | BareMockOutput<ToolOutput<I, N>>
+          | { content?: ContentBlock[]; isError?: false; structuredContent: ToolOutput<I, N> }
+      :
+          | { content: ContentBlock[]; isError?: false; structuredContent?: unknown }
+          | { structuredContent: unknown; isError?: false; content?: ContentBlock[] });
 
 /** A mocked tool: a fixed value, or a function of the typed `args` (and the call's options). */
 export type MockToolHandler<I extends Introspection, N extends ToolNames<I>> =
@@ -203,9 +208,13 @@ export function mockMcpTada<I extends Introspection>(
     const handler = tools[name];
     const value = typeof handler === "function" ? await handler(args, options) : handler;
     if (isFullResult(value)) return value;
+    const result =
+      typeof value === "object" && value !== null && "structuredContent" in value
+        ? value
+        : { structuredContent: value };
     return {
-      content: [{ type: "text", text: JSON.stringify(value) }],
-      structuredContent: value,
+      ...result,
+      content: [{ type: "text", text: JSON.stringify(result.structuredContent) }],
     };
   }
 
